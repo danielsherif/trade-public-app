@@ -66,8 +66,19 @@ export function extractTradeRowsFromHtmlOrText(input: string): TradeScanRow[] {
     const doc = parser.parseFromString(input, "text/html");
     const fromDom = extractTradeRowsFromDom(doc);
     if (fromDom.length > 0) return fromDom;
-    const plainText = doc.body?.textContent ?? "";
-    return extractTradeRowsFromText(plainText);
+
+    const collectedParts: string[] = [];
+    const bodyText = doc.body?.textContent?.trim();
+    if (bodyText) collectedParts.push(bodyText);
+
+    for (const script of Array.from(doc.querySelectorAll("script"))) {
+      const scriptContent = script.textContent?.trim();
+      if (scriptContent) collectedParts.push(scriptContent);
+    }
+
+    const rawText = [input, ...collectedParts].join("\n");
+    const fromText = extractTradeRowsFromText(rawText);
+    return dedupeBySymbol([...fromDom, ...fromText]).filter(isRowValid);
   } catch {
     return extractTradeRowsFromText(input);
   }
@@ -278,19 +289,25 @@ function extractCellTextByColId(chunk: string, colId: string): string | null {
   const parser = new DOMParser();
   const doc = parser.parseFromString(`<div>${chunk}</div>`, "text/html");
   const root = doc.body.firstElementChild;
-  if (!root) return null;
-
-  const target = colId.toLowerCase();
-  const cells = Array.from(root.querySelectorAll("[col-id]"));
-  for (const cell of cells) {
-    const cellId = cell.getAttribute("col-id")?.toLowerCase() ?? "";
-    if (!cellId) continue;
-    if (cellId === target || cellId.includes(target)) {
-      const text = cell.textContent?.replace(/\s+/g, " ").trim();
-      if (isUsableToken(text)) return text;
+  if (root) {
+    const target = colId.toLowerCase();
+    const cells = Array.from(root.querySelectorAll("[col-id]"));
+    for (const cell of cells) {
+      const cellId = cell.getAttribute("col-id")?.toLowerCase() ?? "";
+      if (!cellId) continue;
+      if (cellId === target || cellId.includes(target)) {
+        const text = cell.textContent?.replace(/\s+/g, " ").trim();
+        if (isUsableToken(text)) return text;
+      }
     }
   }
-  return null;
+
+  // Fallback for malformed/fragmented row chunks where DOM parsing drops nodes.
+  const regex = new RegExp(`col-id="${escapeRegExp(colId)}"[\\s\\S]*?<\\/div>`, "i");
+  const match = chunk.match(regex);
+  if (!match?.[0]) return null;
+  const text = stripTags(match[0]).replace(/\s+/g, " ").trim();
+  return isUsableToken(text) ? text : null;
 }
 
 function stripTags(value: string): string {
@@ -440,5 +457,9 @@ function clampPct(value: number): number {
 
 function round2(value: number): number {
   return Math.round(value * 100) / 100;
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 

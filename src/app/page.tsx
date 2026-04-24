@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
+import { Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import {
   extractTradeRowsFromHtmlOrText,
   extractTradeRowsFromScreenshot,
@@ -66,6 +67,7 @@ export default function Home() {
     if (Number.isFinite(parsed) && parsed > 0) return parsed;
     return selected?.row.price ?? 0;
   }, [manualTradePrice, selected]);
+  const ladder = useMemo(() => (effectivePrice > 0 ? buildPriceLadder(effectivePrice) : []), [effectivePrice]);
 
   const applyRanking = (nextRows: TradeScanRow[]) => {
     const ranked = rankTradeCandidates(nextRows, strategyConfig);
@@ -264,26 +266,72 @@ export default function Home() {
         {selected && (
           <section className="rounded-lg border bg-white p-4">
             <h2 className="text-sm font-semibold">Trade Setup — {selected.row.symbol}</h2>
-            <div className="mt-3 grid gap-2 md:grid-cols-3">
-              <label className="text-xs">
-                Entry (manual override)
-                <input
-                  className="mt-1 w-full rounded-md border px-2 py-2"
-                  type="number"
-                  step="0.01"
-                  min={0}
-                  value={manualTradePrice}
-                  onChange={(e) => setManualTradePrice(e.target.value)}
-                  placeholder={`Detected: ${selected.row.price.toFixed(2)}`}
-                />
-              </label>
-              <div className="rounded-md border p-2 text-xs">
-                <div className="text-slate-500">Stop Loss -1.5%</div>
-                <div className="font-semibold">{(effectivePrice * (1 - 0.015)).toFixed(2)}</div>
+            <div className="mt-3 grid gap-4 md:grid-cols-2">
+              <div className="space-y-3">
+                <label className="text-xs">
+                  Entry (manual override)
+                  <input
+                    className="mt-1 w-full rounded-md border px-2 py-2"
+                    type="number"
+                    step="0.01"
+                    min={0}
+                    value={manualTradePrice}
+                    onChange={(e) => setManualTradePrice(e.target.value)}
+                    placeholder={`Detected: ${selected.row.price.toFixed(2)}`}
+                  />
+                </label>
+                <div className="grid gap-2 md:grid-cols-3">
+                  <div className="rounded-md border p-2 text-xs">
+                    <div className="text-slate-500">Entry</div>
+                    <div className="font-semibold">{effectivePrice > 0 ? effectivePrice.toFixed(2) : "—"} EGP</div>
+                  </div>
+                  <div className="rounded-md border p-2 text-xs">
+                    <div className="text-slate-500">TP +1%</div>
+                    <div className="font-semibold text-emerald-600">
+                      {effectivePrice > 0 ? (effectivePrice * 1.01).toFixed(2) : "—"} EGP
+                    </div>
+                  </div>
+                  <div className="rounded-md border p-2 text-xs">
+                    <div className="text-slate-500">SL -1%</div>
+                    <div className="font-semibold text-red-600">
+                      {effectivePrice > 0 ? (effectivePrice * 0.99).toFixed(2) : "—"} EGP
+                    </div>
+                  </div>
+                </div>
               </div>
-              <div className="rounded-md border p-2 text-xs">
-                <div className="text-slate-500">Take Profit +2%</div>
-                <div className="font-semibold">{(effectivePrice * (1 + 0.02)).toFixed(2)}</div>
+              <div className="space-y-3">
+                <h3 className="text-xs font-semibold text-slate-700">TP/SL Ladder (±3%)</h3>
+                {ladder.length === 0 ? (
+                  <p className="text-xs text-slate-600">Enter trade price to generate ladder.</p>
+                ) : (
+                  <>
+                    <div className="h-52">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <LineChart data={ladder}>
+                          <XAxis dataKey="pct" tickFormatter={(v) => `${v}%`} />
+                          <YAxis domain={["auto", "auto"]} />
+                          <Tooltip formatter={(v) => `${Number(v).toFixed(2)} EGP`} />
+                          <ReferenceLine y={effectivePrice} stroke="#a3a3a3" strokeDasharray="4 3" />
+                          <Line type="monotone" dataKey="value" stroke="#6366f1" dot={false} />
+                        </LineChart>
+                      </ResponsiveContainer>
+                    </div>
+                    <div className="max-h-48 space-y-1 overflow-y-auto rounded border p-2 text-xs">
+                      {ladder.map((row) => (
+                        <div key={row.label} className="flex items-center justify-between">
+                          <span
+                            className={
+                              row.kind === "tp" ? "text-emerald-600" : row.kind === "sl" ? "text-red-600" : "font-semibold"
+                            }
+                          >
+                            {row.label}
+                          </span>
+                          <span className="font-medium">{row.value.toFixed(2)} EGP</span>
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                )}
               </div>
             </div>
           </section>
@@ -324,4 +372,32 @@ function formatCompact(value: number): string {
   if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(2)}M`;
   if (value >= 1_000) return `${(value / 1_000).toFixed(2)}K`;
   return value.toFixed(0);
+}
+
+function buildPriceLadder(price: number): Array<{
+  label: string;
+  pct: number;
+  value: number;
+  kind: "tp" | "sl" | "entry";
+}> {
+  const rows: Array<{ label: string; pct: number; value: number; kind: "tp" | "sl" | "entry" }> = [];
+  for (let pct = 3; pct >= 0.5; pct -= 0.5) {
+    rows.push({
+      label: `Take Profit +${pct.toFixed(1)}%`,
+      pct,
+      value: price * (1 + pct / 100),
+      kind: "tp",
+    });
+  }
+  rows.push({ label: "Trade Price", pct: 0, value: price, kind: "entry" });
+  for (let pct = -0.5; pct >= -3; pct -= 0.5) {
+    const abs = Math.abs(pct);
+    rows.push({
+      label: `Stop Loss -${abs.toFixed(1)}%`,
+      pct,
+      value: price * (1 + pct / 100),
+      kind: "sl",
+    });
+  }
+  return rows;
 }
