@@ -275,11 +275,22 @@ function isRowValid(row: TradeScanRow): boolean {
 }
 
 function extractCellTextByColId(chunk: string, colId: string): string | null {
-  const regex = new RegExp(`col-id="${escapeRegExp(colId)}"[\\s\\S]*?<\\/div>`, "i");
-  const match = chunk.match(regex);
-  if (!match?.[0]) return null;
-  const text = stripTags(match[0]).replace(/\s+/g, " ").trim();
-  return isUsableToken(text) ? text : null;
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(`<div>${chunk}</div>`, "text/html");
+  const root = doc.body.firstElementChild;
+  if (!root) return null;
+
+  const target = colId.toLowerCase();
+  const cells = Array.from(root.querySelectorAll("[col-id]"));
+  for (const cell of cells) {
+    const cellId = cell.getAttribute("col-id")?.toLowerCase() ?? "";
+    if (!cellId) continue;
+    if (cellId === target || cellId.includes(target)) {
+      const text = cell.textContent?.replace(/\s+/g, " ").trim();
+      if (isUsableToken(text)) return text;
+    }
+  }
+  return null;
 }
 
 function stripTags(value: string): string {
@@ -431,6 +442,3 @@ function round2(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
