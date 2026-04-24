@@ -150,7 +150,7 @@ function extractTradeRowsFromRawMarkup(input: string): TradeScanRow[] {
     if (priceText) current.price = parseNumericLoose(priceText) ?? current.price;
     if (changeText) current.changePercent = parsePercentLoose(changeText) ?? current.changePercent;
     if (tradesText) current.totalTrades = parseNumericLoose(tradesText) ?? current.totalTrades;
-    if (rvolText) current.rvol = parsePercentLoose(rvolText) ?? current.rvol;
+    if (rvolText) current.rvol = parseNumericLoose(rvolText) ?? current.rvol;
 
     current.rawLine = `${current.rawLine ?? ""} ${stripTags(chunk)}`.trim();
     byRowId.set(rowId, current);
@@ -203,7 +203,7 @@ function extractTradeRowsFromDom(doc: Document): TradeScanRow[] {
       symbol,
       price: parseValueFromCell(mergedRoot, ["price", "last_price"]) ?? Number.NaN,
       changePercent: parsePercentFromCell(mergedRoot, ["last_change_prc", "change_percent", "percent_change"]) ?? Number.NaN,
-      rvol: parsePercentFromCell(mergedRoot, ["relative_volume", "rvol", "r_vol"]) ?? Number.NaN,
+      rvol: parseValueFromCell(mergedRoot, ["relative_volume", "rvol", "r_vol"]) ?? Number.NaN,
       totalTrades: parseValueFromCell(mergedRoot, ["total_trades", "totaltrades"]) ?? Number.NaN,
       rawLine: `${rowId} ${(mergedRoot.textContent ?? "").trim()}`,
     };
