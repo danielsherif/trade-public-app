@@ -4,6 +4,7 @@
 
 - Single-page Next.js App Router app (`src/app/page.tsx`).
 - Client-side extraction and ranking engine in `src/lib/trade/extractor.ts`.
+- Design and UI replication standard documented in `design.md`.
 - No authentication, no backend API routes, no database.
 
 ## Data Model
@@ -70,3 +71,18 @@
   - Validation summary (`valid`, `excluded`, `source`)
   - Ranked candidate cards
   - Candidate-specific trade setup card with SL/TP
+
+## Component and Style Hierarchy
+
+- `src/app/layout.tsx`
+  - Registers global Geist font variables and root typography defaults.
+- `src/app/globals.css`
+  - Defines background/foreground CSS variables and Tailwind theme bindings.
+- `src/app/page.tsx`
+  - Implements UI composition and all current surface/control patterns:
+    - Header/title block
+    - Strategy controls card
+    - Extraction input card
+    - Extraction summary card
+    - Ranked candidates list card
+    - Trade setup and TP/SL ladder card

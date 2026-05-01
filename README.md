@@ -2,6 +2,10 @@
 
 A standalone auth-free web app for extracting market rows from pasted HTML/text or screenshots, then ranking day-trade candidates with transparent scoring.
 
+## Design System Guide
+
+UI style and component replication rules for human and AI contributors live in `design.md`.
+
 ## Getting Started
 
 Install dependencies and run development server:
